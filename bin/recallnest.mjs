@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 /**
- * RecallNest CLI launcher — cross-runtime compatible
- *
- * Priority: bun (native TS, fastest) → node + tsx (fallback)
+ * RecallNest MCP Server launcher
  */
 import { spawn, execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -10,17 +8,7 @@ import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const cli = join(__dirname, "..", "src", "cli.ts");
-const args = process.argv.slice(2);
-
-function hasBun() {
-  try {
-    execFileSync("bun", ["--version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
+const mcpServer = join(__dirname, "..", "src", "mcp-server.ts");
 
 function run(command, commandArgs) {
   const child = spawn(command, commandArgs, { stdio: "inherit" });
@@ -31,32 +19,16 @@ function run(command, commandArgs) {
   });
 }
 
-if (hasBun()) {
-  // Native bun — fastest path
-  run("bun", ["run", cli, ...args]);
-} else {
-  // Fallback: node + tsx
+// Try bun first, fallback to node + tsx
+try {
+  execFileSync("bun", ["--version"], { stdio: "ignore" });
+  run("bun", ["run", mcpServer]);
+} catch {
   const tsxBin = join(__dirname, "..", "node_modules", ".bin", "tsx");
   if (existsSync(tsxBin)) {
-    run(tsxBin, [cli, ...args]);
+    run(tsxBin, [mcpServer]);
   } else {
-    // tsx not found in local node_modules, try global
-    try {
-      execFileSync("tsx", ["--version"], { stdio: "ignore" });
-      run("tsx", [cli, ...args]);
-    } catch {
-      console.error(`
-  RecallNest requires either Bun or tsx to run TypeScript.
-
-  Option A (recommended):
-    curl -fsSL https://bun.sh/install | bash
-
-  Option B:
-    npm install -g tsx
-
-  Then retry your command.
-`);
-      process.exit(1);
-    }
+    console.error("Neither bun nor tsx found. Please install bun or run: npm install -g tsx");
+    process.exit(1);
   }
 }
